@@ -1,149 +1,207 @@
-
-from servidor import (
-    ServicioEbooks,
-    ServicioRestEbooks,
-    MicroservicioNotificaciones
-)
-
-# DEMOSTRACIÓN 1
-# INTERFAZ ESPECÍFICA
-
-
-print("\n--- DEMOSTRACIÓN 1: INTERFAZ ESPECÍFICA ---")
-
-srv_especifico = ServicioEbooks()
-
-# El cliente conoce exactamente el nombre del método.Si el backend cambia:
-# def obtener_detalles_libro()
-# por:
-# def consultar_item_catalogo()
-# el cliente se rompe inmediatamente.
+import uuid
 
 
 
-libro = srv_especifico.obtener_detalles_libro("1")
+class ServicioEbooks:
+    """
+    Simula un microservicio con una Interfaz Específica
+    (Estilo Objeto Remoto / RPC)
+    
+    El cliente debe conocer exactamente:
+    - nombres de funciones
+    - parámetros
+    - estructura del servicio
 
-print(f"[Cliente] Datos del libro expuesto: {libro}")
+    Esto genera ACOPLAMIENTO FUERTE.
+    """
 
-pedido = srv_especifico.registrar_orden_compra(
-    libro_id="1",
-    cantidad=2
-)
+    def __init__(self):
 
-print(f"[Cliente] Resultado del pedido específico: {pedido}")
+        
 
-# Preguntas teoricas
+        self._inventario = {
+            "1": {"titulo": "Sistemas Distribuidos 101", "precio": 25.0},
+            "2": {"titulo": "El mito del mes hombre", "precio": 30.0}
+        }
 
-##1. ¿Qué sucedió con la aplicación cliente?
-#La aplicación cliente fallo inmediatamente porque intento llamar a un metodo 
-#que ya no existe en el backend. El cliente dependía completamente del nombre exacto de la función.
+        self._pedidos = {}
 
+    # INTERFAZ ESPECÍFICA
+    # El cliente debe conocer el nombre EXACTO del método.
+    # Si el método cambia de nombre, el cliente se rompe inmediatamente.
 
-# 2. ¿Por qué es peligroso?
-# Porque si el backend pertenece a otra empresa y modifica
-# nombres de funciones: sistema deja de funcionar, debemos modificar el cliente y
-# existe un acoplamiento fuerte
+    # --- INTERFAZ ESPECÍFICA ---
+    def obtener_detalles_libro(self, libro_id):    #Ejercicio 1 - El quiebre de la Interfaz Específica
+    #def consultar_item_catalogo(self, libro_id):    #Python lanzará un error parecido a este:
+                                                    #AttributeError: 'ServicioEbooks' object has no attribute 'obtener_detalles_libro'
+        return self._inventario.get(libro_id, None)
 
+    def registrar_orden_compra(self, libro_id, cantidad):
 
+        # Verifica si el libro existe
 
-# DEMOSTRACIÓN 2
-# INTERFAZ UNIFORME REST
+        if libro_id in self._inventario:
 
-print("\n--- DEMOSTRACIÓN 2: INTERFAZ UNIFORME (REST) ---")
+            # Genera un ID único para el pedido
 
-srv_rest = ServicioRestEbooks()
+            id_pedido = str(uuid.uuid4())[:8]
 
-#Ejercicio 2 — PUT y DELETE en REST
-#REST: no necesita nuevas funciones específicas, utiliza siempre las mismas operaciones: 
-#GET, POST, PUT, DELETE y todo se manipula mediante: recursos (URLs) y verbos HTTP.
- 
+            # Calcula el total
 
-libro_rest = srv_rest.peticion_http(
-    "GET",
-    "/libros/1"
-)
+            total = self._inventario[libro_id]["precio"] * cantidad
 
-print(f"[Cliente REST] Recurso obtenido: {libro_rest}")
+            # Guarda el pedido
 
+            self._pedidos[id_pedido] = {
+                "libro_id": libro_id,
+                "cantidad": cantidad,
+                "total": total
+            }
 
-# POST (Crear pedido)
+            return {
+                "id_pedido": id_pedido,
+                "total": total,
+                "estado": "creado"
+            }
 
-nuevo_pedido = srv_rest.peticion_http(
-    "POST",
-    "/pedidos",
-    {
-        "libro_id": "1",
-        "cantidad": 2
-    }
-)
-
-print(f"[Cliente REST] Resultado POST: {nuevo_pedido}")
-
-#Parte del ejercicio 3
-# Invocar microservicio de notificaciones
-# En este ejercicio podemos determinar una representacion de una arquitectura desacoplada
-# donde el sistema de pedidos y el sistema de correos son servicios independientes. 
-# Cada uno con su propia responsabilidad
-
-servicio_notificaciones = MicroservicioNotificaciones()
-
-servicio_notificaciones.enviar_correo_confirmacion(
-    "cliente@email.com",
-    nuevo_pedido
-)
+        return {"error": "Libro no encontrado"}
 
 
-# PUT (Actualizar estado del pedido)
-# Se utiliza la URL devuelta por POST
+# SERVICIO REST
 
-url_pedido = nuevo_pedido["url_recurso"]
+class ServicioRestEbooks:
+    """
+    Simula un microservicio REST.
 
-actualizar = srv_rest.peticion_http(
-    "PUT",
-    url_pedido,
-    {
-        "estado": "pagado"
-    }
-)
+    REST utiliza:
+    - Recursos (URLs)
+    - Verbos HTTP (GET, POST, PUT, DELETE)
 
-print(f"[Cliente REST] Pedido actualizado: {actualizar}")
+    El cliente NO necesita conocer funciones internas.
+    Esto reduce el acoplamiento.
+    """
 
-# DELETE Eliminar recurso
+    def __init__(self):
 
-eliminar = srv_rest.peticion_http(
-    "DELETE",
-    "/libros/2"
-)
+        self._recursos = {
 
-print(f"[Cliente REST] Eliminación: {eliminar}")
+            "/libros/1": {
+                "titulo": "Sistemas Distribuidos 101",
+                "precio": 25.0
+            },
 
-# GET Verificar eliminación
+            "/libros/2": {
+                "titulo": "El mito del mes hombre",
+                "precio": 30.0
+            },
 
-verificar = srv_rest.peticion_http(
-    "GET",
-    "/libros/2"
-)
+            "/pedidos": {}
+        }
 
-print(f"[Cliente REST] Verificación GET: {verificar}")
+    # INTERFAZ UNIFORME REST
+    # Todas las operaciones usan SOLO:
+    # GET, POST, PUT, DELETE
+    # No se crean funciones nuevas para cada acción.
 
-# Como el recurso ya no existe:
-# REST devuelve: {"error": "404 Not Found"}
-# El programa NO se detiene.
+    def peticion_http(self, metodo, url, parametros=None):
+
+        metodo = metodo.upper()
+
+        # GET Obtener un recurso
+        
+        if metodo == "GET":
+
+            # Si el recurso no existe:
+            # NO se rompe el programa.
+            # REST devuelve un error estructurado.
+
+            return self._recursos.get(
+                url,
+                {"error": "404 Not Found"}
+            )
+
+        # POST -> Crear recurso
+        
+        elif metodo == "POST":
+
+            if url == "/pedidos":
+
+                id_pedido = str(uuid.uuid4())[:8]
+
+                nueva_url = f"/pedidos/{id_pedido}"
+
+                self._recursos[nueva_url] = {
+                    "libro_id": parametros.get("libro_id"),
+                    "cantidad": parametros.get("cantidad"),
+                    "estado": "creado"
+                }
+
+                return {
+                    "status": "21 Created",
+                    "url_recurso": nueva_url
+                }
+
+        # PUT Modificar recurso
+        
+        elif metodo == "PUT":
+
+            if url in self._recursos:
+
+                # Se actualiza el estado del recurso
+
+                self._recursos[url].update(parametros)
+
+                return {
+                    "status": "200 OK",
+                    "recurso": self._recursos[url]
+                }
+
+        # DELETE Eliminar recurso
+        
+        elif metodo == "DELETE":
+
+            if url in self._recursos:
+
+                del self._recursos[url]
+
+                return {
+                    "status": "200 OK",
+                    "mensaje": "Recurso eliminado"
+                }
+
+        return {"error": "405 Method Not Allowed o Recurso Inválido"}
 
 
-# EJERCICIO 4
-# Detección de errores en REST
 
-error = srv_rest.peticion_http(
-    "GET",
-    "/libros/999"
-)
+##Ejercicio 3 - Microservicios de notificaciones, simulacion
 
-print(error)
+class MicroservicioNotificaciones:
+    """
+    Microservicio independiente encargado únicamente
+    de enviar notificaciones.
+    
+    Esto representa:
+    - desacoplamiento
+    - separación de responsabilidades
+    - arquitectura basada en microservicios
+    """
 
+    def enviar_correo_confirmacion(self, email, datos_pedido):
 
-# El libro 999 no existe.
-# REST devuelve un mensaje estructurado:
-# {"error": "404 Not Found"}
-# Python NO lanza una excepción crítica.
+        print("\n--- MICROservicio de Notificaciones ---")
 
+        print(f"Enviando correo a: {email}")
+
+        print(f"Pedido confirmado: {datos_pedido}")
+
+        print("Correo enviado correctamente.\n")
+
+if __name__ == "__main__":
+
+    print(" SERVIDOR DE MICROSERVICIOS ACTIVO ")
+
+    print("ServicioEbooks iniciado...")
+    print("ServicioRestEbooks iniciado...")
+    print("MicroservicioNotificaciones iniciado...")
+
+    print("\nEsperando solicitudes del cliente...\n")
