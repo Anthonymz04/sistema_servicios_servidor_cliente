@@ -1,23 +1,14 @@
+import socket
+import pickle
 import uuid
 
+HOST = "127.0.0.1"
+PORT = 5000
 
 
 class ServicioEbooks:
-    """
-    Simula un microservicio con una Interfaz Específica
-    (Estilo Objeto Remoto / RPC)
-    
-    El cliente debe conocer exactamente:
-    - nombres de funciones
-    - parámetros
-    - estructura del servicio
-
-    Esto genera ACOPLAMIENTO FUERTE.
-    """
 
     def __init__(self):
-
-        
 
         self._inventario = {
             "1": {"titulo": "Sistemas Distribuidos 101", "precio": 25.0},
@@ -31,26 +22,17 @@ class ServicioEbooks:
     # Si el método cambia de nombre, el cliente se rompe inmediatamente.
 
     # --- INTERFAZ ESPECÍFICA ---
-    def obtener_detalles_libro(self, libro_id):    #Ejercicio 1 - El quiebre de la Interfaz Específica
-    #def consultar_item_catalogo(self, libro_id):    #Python lanzará un error parecido a este:
-                                                    #AttributeError: 'ServicioEbooks' object has no attribute 'obtener_detalles_libro'
+    def obtener_detalles_libro(self, libro_id):
+
         return self._inventario.get(libro_id, None)
 
     def registrar_orden_compra(self, libro_id, cantidad):
 
-        # Verifica si el libro existe
-
         if libro_id in self._inventario:
-
-            # Genera un ID único para el pedido
 
             id_pedido = str(uuid.uuid4())[:8]
 
-            # Calcula el total
-
             total = self._inventario[libro_id]["precio"] * cantidad
-
-            # Guarda el pedido
 
             self._pedidos[id_pedido] = {
                 "libro_id": libro_id,
@@ -70,16 +52,6 @@ class ServicioEbooks:
 # SERVICIO REST
 
 class ServicioRestEbooks:
-    """
-    Simula un microservicio REST.
-
-    REST utiliza:
-    - Recursos (URLs)
-    - Verbos HTTP (GET, POST, PUT, DELETE)
-
-    El cliente NO necesita conocer funciones internas.
-    Esto reduce el acoplamiento.
-    """
 
     def __init__(self):
 
@@ -108,12 +80,8 @@ class ServicioRestEbooks:
         metodo = metodo.upper()
 
         # GET Obtener un recurso
-        
-        if metodo == "GET":
 
-            # Si el recurso no existe:
-            # NO se rompe el programa.
-            # REST devuelve un error estructurado.
+        if metodo == "GET":
 
             return self._recursos.get(
                 url,
@@ -121,7 +89,7 @@ class ServicioRestEbooks:
             )
 
         # POST -> Crear recurso
-        
+
         elif metodo == "POST":
 
             if url == "/pedidos":
@@ -142,12 +110,10 @@ class ServicioRestEbooks:
                 }
 
         # PUT Modificar recurso
-        
+
         elif metodo == "PUT":
 
             if url in self._recursos:
-
-                # Se actualiza el estado del recurso
 
                 self._recursos[url].update(parametros)
 
@@ -157,7 +123,7 @@ class ServicioRestEbooks:
                 }
 
         # DELETE Eliminar recurso
-        
+
         elif metodo == "DELETE":
 
             if url in self._recursos:
@@ -172,36 +138,73 @@ class ServicioRestEbooks:
         return {"error": "405 Method Not Allowed o Recurso Inválido"}
 
 
-
 ##Ejercicio 3 - Microservicios de notificaciones, simulacion
 
 class MicroservicioNotificaciones:
-    """
-    Microservicio independiente encargado únicamente
-    de enviar notificaciones.
-    
-    Esto representa:
-    - desacoplamiento
-    - separación de responsabilidades
-    - arquitectura basada en microservicios
-    """
 
     def enviar_correo_confirmacion(self, email, datos_pedido):
 
-        print("\n--- MICROservicio de Notificaciones ---")
+        return {
+            "mensaje": f"Correo enviado a {email}",
+            "pedido": datos_pedido
+        }
 
-        print(f"Enviando correo a: {email}")
 
-        print(f"Pedido confirmado: {datos_pedido}")
+srv_especifico = ServicioEbooks()
+srv_rest = ServicioRestEbooks()
+srv_notificaciones = MicroservicioNotificaciones()
 
-        print("Correo enviado correctamente.\n")
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-if __name__ == "__main__":
+server.bind((HOST, PORT))
 
-    print(" SERVIDOR DE MICROSERVICIOS ACTIVO ")
+server.listen()
 
-    print("ServicioEbooks iniciado...")
-    print("ServicioRestEbooks iniciado...")
-    print("MicroservicioNotificaciones iniciado...")
+print(" SERVIDOR DE MICROSERVICIOS ACTIVO ")
+print("Esperando solicitudes del cliente...\n")
 
-    print("\nEsperando solicitudes del cliente...\n")
+while True:
+
+    conn, addr = server.accept()
+
+    print(f"Cliente conectado: {addr}")
+
+    data = conn.recv(4096)
+
+    solicitud = pickle.loads(data)
+
+    tipo = solicitud["tipo"]
+
+    respuesta = None
+
+    if tipo == "obtener_libro":
+
+        respuesta = srv_especifico.obtener_detalles_libro(
+            solicitud["libro_id"]
+        )
+
+    elif tipo == "crear_pedido":
+
+        respuesta = srv_especifico.registrar_orden_compra(
+            solicitud["libro_id"],
+            solicitud["cantidad"]
+        )
+
+    elif tipo == "rest":
+
+        respuesta = srv_rest.peticion_http(
+            solicitud["metodo"],
+            solicitud["url"],
+            solicitud.get("parametros")
+        )
+
+    elif tipo == "notificacion":
+
+        respuesta = srv_notificaciones.enviar_correo_confirmacion(
+            solicitud["email"],
+            solicitud["datos"]
+        )
+
+    conn.send(pickle.dumps(respuesta))
+
+    conn.close()
