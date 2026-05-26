@@ -195,3 +195,13 @@ class MicroservicioNotificaciones:
         print(f"Pedido confirmado: {datos_pedido}")
 
         print("Correo enviado correctamente.\n")
+
+if __name__ == "__main__":
+
+    print(" SERVIDOR DE MICROSERVICIOS ACTIVO ")
+
+    print("ServicioEbooks iniciado...")
+    print("ServicioRestEbooks iniciado...")
+    print("MicroservicioNotificaciones iniciado...")
+
+    print("\nEsperando solicitudes del cliente...\n")
